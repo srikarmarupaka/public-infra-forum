@@ -106,13 +106,9 @@ export const InspectionProvider = ({ children }: { children: ReactNode }) => {
     return unsubscribe;
   }, []);
 
-  // 4. Set up real-time queries once authenticated and online
+  // 4. Set up real-time queries once online (Sign-in is optional / open to all)
   useEffect(() => {
-    if (!currentUser || !isOnline) {
-      if (!isOnline && currentUser) {
-        // Mock offline reads: we will keep what we already have or show clean warning
-        console.log("Offline mode - using cached local states");
-      }
+    if (!isOnline) {
       return;
     }
 
@@ -132,16 +128,11 @@ export const InspectionProvider = ({ children }: { children: ReactNode }) => {
             shelterId: d.shelterId || "",
             shelterName: d.shelterName || "",
             route: d.route || "",
-            structureIntact: d.structureIntact ?? true,
-            panelsIntact: d.panelsIntact ?? true,
-            lightingFunctional: d.lightingFunctional || "yes",
-            seatingFunctional: d.seatingFunctional ?? true,
-            trashCanPresent: d.trashCanPresent ?? true,
-            schedulePresent: d.schedulePresent ?? true,
-            wheelchairSpaceClear: d.wheelchairSpaceClear ?? true,
-            sidewalkRampFunctional: d.sidewalkRampFunctional ?? true,
-            tactileWarningsPresent: d.tactileWarningsPresent || "yes",
-            brailleSignagePresent: d.brailleSignagePresent ?? true,
+            lightingStatus: d.lightingStatus || "excellent",
+            cctvStatus: d.cctvStatus || "none",
+            pedestrianCrossing: d.pedestrianCrossing || "none",
+            wheelchairAccess: d.wheelchairAccess || "fully_compliant",
+            footpathStatus: d.footpathStatus || "excellent",
             status: d.status || "passed",
             accessibility: d.accessibility || "compliant",
             cleanliness: d.cleanliness || "excellent",
@@ -170,7 +161,6 @@ export const InspectionProvider = ({ children }: { children: ReactNode }) => {
       qAlerts,
       (snapshot) => {
         const loadedAlerts: UrgentAlert[] = [];
-        let hasNewUrgent = false;
         
         snapshot.forEach((docSnap) => {
           const d = docSnap.data();
@@ -213,7 +203,7 @@ export const InspectionProvider = ({ children }: { children: ReactNode }) => {
       unsubscribeAudits();
       unsubscribeAlerts();
     };
-  }, [currentUser, isOnline]);
+  }, [isOnline]);
 
   // Google Sign-In Method using Popup
   const loginWithGoogle = async () => {
@@ -236,8 +226,8 @@ export const InspectionProvider = ({ children }: { children: ReactNode }) => {
 
   // Submit Bus Shelter Audit
   const submitAudit = async (auditData: Omit<BusShelterAudit, "inspectorId" | "inspectorEmail" | "createdAt" | "updatedAt">) => {
-    const inspectorId = currentUser?.uid || "offline-inspector";
-    const inspectorEmail = currentUser?.email || "offline-inspector@agency.org";
+    const inspectorId = currentUser?.uid || "public-inspector";
+    const inspectorEmail = currentUser?.email || "public-inspector@agency.org";
     
     // Create Audit Object shape
     const newAudit: BusShelterAudit = {

@@ -14,19 +14,12 @@ export interface BusShelterAudit {
   shelterName: string;
   route: string;
   
-  // Maintenance Checklist
-  structureIntact: boolean;
-  panelsIntact: boolean;
-  lightingFunctional: "yes" | "no" | "na";
-  seatingFunctional: boolean;
-  trashCanPresent: boolean;
-  schedulePresent: boolean;
-  
-  // Accessibility Checks (ADA Compliance)
-  wheelchairSpaceClear: boolean;
-  sidewalkRampFunctional: boolean;
-  tactileWarningsPresent: "yes" | "no" | "na";
-  brailleSignagePresent: boolean;
+  // Transit Assessment Categories (3-4 choices to select)
+  lightingStatus: "excellent" | "partial" | "substandard" | "none";
+  cctvStatus: "active" | "inactive" | "dummy" | "none";
+  pedestrianCrossing: "grade_separated" | "marked" | "none" | "hazard";
+  wheelchairAccess: "fully_compliant" | "partially_compliant" | "non_compliant" | "inaccessible";
+  footpathStatus: "excellent" | "fair" | "substandard" | "none";
   
   // Main Assessment Scores
   status: ShelterStatus;

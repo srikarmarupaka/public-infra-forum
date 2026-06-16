@@ -160,69 +160,51 @@ export default function AuditList() {
                       {/* Sub-Checklist Column */}
                       <div className="space-y-4">
                         <div>
-                          <p className="text-[10px] font-mono font-black text-brand-orange uppercase tracking-widest">Inspection Elements</p>
+                          <p className="text-[10px] font-mono font-black text-brand-orange uppercase tracking-widest">Transit Infrastructure Status</p>
                           <div className="mt-2 text-xs space-y-2 border-2 border-brand-border bg-brand-gray p-4 rounded-none">
                             <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Glass side panels</span>
-                              <span className={audit.panelsIntact ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.panelsIntact ? "INTACT" : "DAMAGED"}
+                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">A. Lighting</span>
+                              <span className="text-brand-text font-black text-[10px] uppercase font-mono">
+                                {audit.lightingStatus === "excellent" && "Excellent (Solar)"}
+                                {audit.lightingStatus === "partial" && "Partial (Dim)"}
+                                {audit.lightingStatus === "substandard" && "Substandard"}
+                                {audit.lightingStatus === "none" && "None"}
                               </span>
                             </div>
                             <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Foundation base</span>
-                              <span className={audit.structureIntact ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.structureIntact ? "INTACT" : "SHIFTED / DAMAGED"}
+                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">B. CCTV Camera</span>
+                              <span className="text-brand-text font-black text-[10px] uppercase font-mono">
+                                {audit.cctvStatus === "active" && "Active (Recording)"}
+                                {audit.cctvStatus === "inactive" && "Inactive"}
+                                {audit.cctvStatus === "dummy" && "Dummy"}
+                                {audit.cctvStatus === "none" && "None"}
                               </span>
                             </div>
                             <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Seating benches</span>
-                              <span className={audit.seatingFunctional ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.seatingFunctional ? "SECURED" : "BROKEN"}
+                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">C. Pedestrian Safety</span>
+                              <span className="text-brand-text font-black text-[10px] uppercase font-mono">
+                                {audit.pedestrianCrossing === "grade_separated" && "Grade-Separated"}
+                                {audit.pedestrianCrossing === "marked" && "Marked Zebra"}
+                                {audit.pedestrianCrossing === "hazard" && "Hazardous"}
+                                {audit.pedestrianCrossing === "none" && "None"}
                               </span>
                             </div>
                             <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Solar active lamps</span>
-                              <span className="text-brand-text font-black text-[10px] uppercase">{audit.lightingFunctional}</span>
-                            </div>
-                            <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Containers / Trash box</span>
-                              <span className={audit.trashCanPresent ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.trashCanPresent ? "CLEARED" : "OVERFLOW"}
+                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">D. Wheelchair ADA</span>
+                              <span className="text-brand-text font-black text-[10px] uppercase font-mono">
+                                {audit.wheelchairAccess === "fully_compliant" && "Fully Compliant"}
+                                {audit.wheelchairAccess === "partially_compliant" && "Partially Compliant"}
+                                {audit.wheelchairAccess === "non_compliant" && "Non-Compliant"}
+                                {audit.wheelchairAccess === "inaccessible" && "Inaccessible"}
                               </span>
                             </div>
                             <div className="flex justify-between items-center py-1.5 font-medium">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Route Schedule signage</span>
-                              <span className={audit.schedulePresent ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.schedulePresent ? "UPDATED" : "MISSING"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* ADA Accessibility */}
-                        <div>
-                          <p className="text-[10px] font-mono font-black text-brand-orange uppercase tracking-widest">ADA Accessibility review</p>
-                          <div className="mt-2 text-xs space-y-2 border-2 border-brand-border bg-brand-gray p-4 rounded-none">
-                            <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Boarding clearance space (30"x48")</span>
-                              <span className={audit.wheelchairSpaceClear ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.wheelchairSpaceClear ? "COMPLIANT" : "FAIL"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Linked access ramp grade</span>
-                              <span className={audit.sidewalkRampFunctional ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.sidewalkRampFunctional ? "COMPLIANT" : "HAZARD"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between items-center py-1.5 border-b border-brand-border/20">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Curb dome warning strips</span>
-                              <span className="text-brand-text font-black text-[10px] uppercase">{audit.tactileWarningsPresent}</span>
-                            </div>
-                            <div className="flex justify-between items-center py-1.5 font-medium">
-                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">Touch/Braille plates</span>
-                              <span className={audit.brailleSignagePresent ? "text-brand-text font-black text-[10px]" : "text-brand-orange font-black text-[10px]"}>
-                                {audit.brailleSignagePresent ? "PRESENT" : "ABSENT"}
+                              <span className="text-brand-text/70 uppercase text-[10px] font-bold">E. Footpath Access</span>
+                              <span className="text-brand-text font-black text-[10px] uppercase font-mono">
+                                {audit.footpathStatus === "excellent" && "Excellent"}
+                                {audit.footpathStatus === "fair" && "Fair"}
+                                {audit.footpathStatus === "substandard" && "Substandard"}
+                                {audit.footpathStatus === "none" && "None"}
                               </span>
                             </div>
                           </div>
@@ -289,9 +271,9 @@ export default function AuditList() {
                         <div className="pt-2 flex justify-end">
                           <button
                             onClick={() => handleDeleteAudit(audit.id)}
-                            disabled={!currentUser || audit.isPending}
+                            disabled={audit.isPending}
                             className={`cursor-pointer text-xs font-bold uppercase tracking-wider px-4 py-2 border-2 transition-colors rounded-none ${
-                              currentUser && !audit.isPending
+                              !audit.isPending
                                 ? "bg-brand-orange hover:bg-neutral-800 text-white border-brand-border"
                                 : "bg-brand-gray text-brand-text/30 border-brand-border/30 cursor-not-allowed"
                             }`}

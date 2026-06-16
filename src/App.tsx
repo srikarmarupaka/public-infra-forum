@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { InspectionProvider, useInspection } from "./context/InspectionContext";
+import { APIProvider } from "@vis.gl/react-google-maps";
 import Dashboard from "./components/Dashboard";
 import AuditForm from "./components/AuditForm";
 import AuditList from "./components/AuditList";
@@ -153,12 +154,18 @@ function ApplicationShell() {
                 </button>
               </div>
             ) : (
-              <button
-                onClick={loginWithGoogle}
-                className="cursor-pointer bg-brand-text hover:bg-brand-orange text-brand-bg hover:text-white border-2 border-brand-border px-4 py-2 font-bold text-xs uppercase tracking-wider transition-colors rounded-none"
-              >
-                Sign In
-              </button>
+              <div className="flex items-center gap-3 pl-3.5 border-l-2 border-brand-border">
+                <div className="hidden sm:block text-right">
+                  <p className="text-[11px] font-bold text-brand-text uppercase">Guest Inspector</p>
+                  <p className="text-[9px] text-brand-text/60 font-mono">Public Access</p>
+                </div>
+                <button
+                  onClick={loginWithGoogle}
+                  className="cursor-pointer bg-brand-text hover:bg-brand-orange text-brand-bg hover:text-white border-2 border-brand-border px-3 py-1.5 font-bold text-[10px] uppercase tracking-wider transition-colors rounded-none"
+                >
+                  Sign In (Optional)
+                </button>
+              </div>
             )}
           </div>
 
@@ -168,32 +175,11 @@ function ApplicationShell() {
       {/* Primary view content loading */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        {/* Security / Sign In Barrier for inspection writes */}
-        {!currentUser && activeTab === "form" ? (
-          <div className="max-w-md mx-auto text-center py-16 px-8 bg-brand-bg border-2 border-brand-border rounded-none space-y-6 raw-shadow">
-            <div className="p-4 bg-brand-orange/10 rounded-none text-brand-orange w-16 h-16 flex items-center justify-center mx-auto border border-brand-orange">
-              <Lock className="h-6 w-6" />
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-xl font-bold uppercase tracking-tight text-brand-text">Inspector Sign-In Required</h3>
-              <p className="text-xs text-brand-text/75 leading-relaxed font-mono">
-                To capture new field inspections, upload photographs, and sync compliant checks, you must authenticate. This protects agency asset accuracy.
-              </p>
-            </div>
-            <button
-              onClick={loginWithGoogle}
-              className="cursor-pointer bg-brand-text hover:bg-brand-orange text-brand-bg hover:text-white font-bold border-2 border-brand-border px-6 py-2.5 text-xs uppercase tracking-widest transition-colors rounded-none w-full"
-            >
-              Sign In with Google
-            </button>
-          </div>
-        ) : (
-          <div className="transition-all duration-300 transform">
-            {activeTab === "dashboard" && <Dashboard />}
-            {activeTab === "form" && <AuditForm onAuditSubmitted={() => setActiveTab("ledger")} />}
-            {activeTab === "ledger" && <AuditList />}
-          </div>
-        )}
+        <div className="transition-all duration-300 transform">
+          {activeTab === "dashboard" && <Dashboard />}
+          {activeTab === "form" && <AuditForm onAuditSubmitted={() => setActiveTab("ledger")} />}
+          {activeTab === "ledger" && <AuditList />}
+        </div>
 
       </main>
 
@@ -221,10 +207,99 @@ function ApplicationShell() {
   );
 }
 
+const API_KEY =
+  process.env.GOOGLE_MAPS_PLATFORM_KEY ||
+  (import.meta as any).env?.VITE_GOOGLE_MAPS_PLATFORM_KEY ||
+  (globalThis as any).GOOGLE_MAPS_PLATFORM_KEY ||
+  '';
+const hasValidKey = Boolean(API_KEY) && API_KEY !== 'YOUR_API_KEY';
+
 export default function App() {
+  const [bypassKeyCheck, setBypassKeyCheck] = useState(() => {
+    return sessionStorage.getItem("bypass_gmaps_check") === "true";
+  });
+
+  const handleBypass = () => {
+    sessionStorage.setItem("bypass_gmaps_check", "true");
+    setBypassKeyCheck(true);
+  };
+
+  if (!hasValidKey && !bypassKeyCheck) {
+    return (
+      <div className="min-h-screen bg-[#FDFCFB] flex items-center justify-center p-6 text-[#1A1A1A] font-sans selection:bg-[#FF5F1F] selection:text-white">
+        <div className="max-w-xl w-full border-2 border-[#1A1A1A] p-8 md:p-12 bg-[#FDFCFB] raw-shadow-orange text-left space-y-6">
+          <div className="flex items-center gap-2.5 text-[#FF5F1F]">
+            <MapPin className="h-7 w-7 animate-bounce shrink-0" />
+            <h2 className="text-xl md:text-2xl font-black italic uppercase tracking-tight">
+              Google Maps Key Setup
+            </h2>
+          </div>
+          
+          <p className="text-xs md:text-sm font-medium leading-relaxed text-brand-text/80">
+            This operation requires a Google Maps Platform API key to perform live, real-time Transit Nearby searches & accurate distance mapping directly from Google's database.
+          </p>
+
+          <div className="space-y-4 font-sans text-xs bg-[#E5E5E1] p-5 border-2 border-brand-border">
+            <p className="font-black uppercase tracking-wider text-brand-text/60">
+              Setup Instructions:
+            </p>
+            <div className="space-y-3 font-medium">
+              <div>
+                <span className="font-black font-mono text-[#FF5F1F]">01. </span>
+                <a 
+                  href="https://console.cloud.google.com/google/maps-apis/start?utm_campaign=gmp-code-assist-ais" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="font-bold underline hover:text-[#FF5F1F]"
+                >
+                  Create an API Key from Google Maps Cloud Console
+                </a>
+              </div>
+              <div>
+                <span className="font-black font-mono text-[#FF5F1F]">02. </span>
+                Open the <strong className="font-black uppercase">Settings panel</strong> in AI Studio (gear icon, top-right corner of the window).
+              </div>
+              <div>
+                <span className="font-black font-mono text-[#FF5F1F]">03. </span>
+                Enter <code className="font-mono bg-white/60 px-1 py-0.5 border border-brand-border text-[11px] font-bold">GOOGLE_MAPS_PLATFORM_KEY</code> as the secret key name.
+              </div>
+              <div>
+                <span className="font-black font-mono text-[#FF5F1F]">04. </span>
+                Paste your secret API key as the value, press Enter to submit, and the application will live-rebuild automatically.
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[10px] text-brand-text/50 font-mono italic leading-normal">
+            * AIS secrets are injected safely at build time. There is no need to manually reload the page after submission.
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <a 
+              href="https://console.cloud.google.com/google/maps-apis/start?utm_campaign=gmp-code-assist-ais" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="cursor-pointer text-center flex-1 bg-[#1A1A1A] hover:bg-[#FF5F1F] text-white border-2 border-brand-border px-5 py-3 font-bold text-xs uppercase tracking-wider transition-colors rounded-none font-mono"
+            >
+              Get Maps API Key ↗
+            </a>
+            <button
+              onClick={handleBypass}
+              className="cursor-pointer text-center flex-1 bg-[#E5E5E1] hover:bg-white text-brand-text border-2 border-brand-border px-5 py-3 font-bold text-xs uppercase tracking-wider transition-all rounded-none font-mono duration-150 active:translate-y-0.5"
+            >
+              Sandbox Offline Mode
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <InspectionProvider>
-      <ApplicationShell />
+      <APIProvider apiKey={API_KEY} version="weekly" libraries={["places", "geometry"]}>
+        <ApplicationShell />
+      </APIProvider>
     </InspectionProvider>
   );
 }

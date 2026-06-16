@@ -1,122 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 1. Global Safety Net (Double-deny catch-all)
+    // Structural Default Deny for other paths
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // 2. Global Guard Primitives (Pillar 3)
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
-    // 3. Validation Blueprints (Pillar 2)
-    function isValidAudit(data) {
-      return data.id is string && data.id.size() <= 128
-        && data.shelterId is string && data.shelterId.size() <= 64
-        && data.shelterName is string && data.shelterName.size() <= 128
-        && data.route is string && data.route.size() <= 64
-        && data.status in ["passed", "minor_issues", "urgent_action"]
-        && data.accessibility in ["compliant", "partial", "non_compliant"]
-        && data.cleanliness in ["excellent", "fair", "poor"]
-        && data.comments is string && data.comments.size() <= 2000
-        && data.inspectorId == request.auth.uid
-        && data.inspectorEmail == request.auth.token.email
-        && data.photos is list
-        && data.photos.size() <= 10
-        && (data.photos.size() == 0 || data.photos[0] is string)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAlert(data) {
-      return data.id is string && data.id.size() <= 128
-        && data.shelterId is string && data.shelterId.size() <= 64
-        && data.shelterName is string && data.shelterName.size() <= 128
-        && data.issue is string && data.issue.size() <= 500
-        && data.severity == "urgent"
-        && data.status in ["open", "resolved"]
-        && data.inspectorId == request.auth.uid
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    // 4. Audits Collection Mapping (Pillar 1)
+    // Audits Collection - Open to all
     match /audits/{auditId} {
-      // Create validation
-      allow create: if isEmailVerified() 
-        && isValidId(auditId) 
-        && auditId == incoming().id 
-        && isValidAudit(incoming());
-
-      // Update validation - Split-action keys gating (Pillar 4 & Pillar 5)
-      allow update: if isEmailVerified() 
-        && isValidId(auditId) 
-        && auditId == incoming().id
-        && incoming().id == existing().id
-        && incoming().shelterId == existing().shelterId
-        && incoming().shelterName == existing().shelterName
-        && incoming().route == existing().route
-        && incoming().inspectorId == existing().inspectorId
-        && incoming().inspectorEmail == existing().inspectorEmail
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt is timestamp
-        && incoming().status in ["passed", "minor_issues", "urgent_action"]
-        && incoming().accessibility in ["compliant", "partial", "non_compliant"]
-        && incoming().cleanliness in ["excellent", "fair", "poor"]
-        && incoming().comments is string && incoming().comments.size() <= 2000
-        && incoming().photos is list && incoming().photos.size() <= 10
-        && (incoming().photos.size() == 0 || incoming().photos[0] is string)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'comments', 'cleanliness', 'accessibility', 'photos', 'updatedAt']);
-
-      // Delete validation - Owner only
-      allow delete: if isEmailVerified() && existing().inspectorId == request.auth.uid;
-
-      // Read validation - Query validation (Pillar 8)
-      allow read: if isEmailVerified();
+      allow read, write: if true;
     }
 
-    // 5. Alerts Collection Mapping
+    // Alerts Collection - Open to all
     match /alerts/{alertId} {
-      allow create: if isEmailVerified() 
-        && isValidId(alertId) 
-        && alertId == incoming().id 
-        && isValidAlert(incoming());
-
-      allow update: if isEmailVerified() 
-        && isValidId(alertId) 
-        && alertId == incoming().id
-        && incoming().id == existing().id
-        && incoming().shelterId == existing().shelterId
-        && incoming().shelterName == existing().shelterName
-        && incoming().issue == existing().issue
-        && incoming().severity == existing().severity
-        && incoming().inspectorId == existing().inspectorId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt is timestamp
-        && incoming().status in ["open", "resolved"]
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-
-      allow delete: if isEmailVerified() && existing().inspectorId == request.auth.uid;
-
-      allow read: if isEmailVerified();
+      allow read, write: if true;
     }
   }
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useInspection } from "../context/InspectionContext";
-import { PREDEFINED_SHELTERS } from "../utils/shelters";
+import { PREDEFINED_SHELTERS, calcDistanceInMeters, formatDistance } from "../utils/shelters";
+import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { 
   Camera, 
   Trash2, 
@@ -25,19 +26,12 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
   const [shelterName, setShelterName] = useState(PREDEFINED_SHELTERS[0].name);
   const [route, setRoute] = useState(PREDEFINED_SHELTERS[0].route);
 
-  // 2. Checklist States
-  const [structureIntact, setStructureIntact] = useState(true);
-  const [panelsIntact, setPanelsIntact] = useState(true);
-  const [lightingFunctional, setLightingFunctional] = useState<"yes" | "no" | "na">("yes");
-  const [seatingFunctional, setSeatingFunctional] = useState(true);
-  const [trashCanPresent, setTrashCanPresent] = useState(true);
-  const [schedulePresent, setSchedulePresent] = useState(true);
-
-  // 3. Accessibility States (ADA compliance)
-  const [wheelchairSpaceClear, setWheelchairSpaceClear] = useState(true);
-  const [sidewalkRampFunctional, setSidewalkRampFunctional] = useState(true);
-  const [tactileWarningsPresent, setTactileWarningsPresent] = useState<"yes" | "no" | "na">("yes");
-  const [brailleSignagePresent, setBrailleSignagePresent] = useState(true);
+  // 2. Transit Assessment Checklist (3-4 choices to select)
+  const [lightingStatus, setLightingStatus] = useState<"excellent" | "partial" | "substandard" | "none">("excellent");
+  const [cctvStatus, setCctvStatus] = useState<"active" | "inactive" | "dummy" | "none">("none");
+  const [pedestrianCrossing, setPedestrianCrossing] = useState<"grade_separated" | "marked" | "none" | "hazard">("none");
+  const [wheelchairAccess, setWheelchairAccess] = useState<"fully_compliant" | "partially_compliant" | "non_compliant" | "inaccessible">("fully_compliant");
+  const [footpathStatus, setFootpathStatus] = useState<"excellent" | "fair" | "substandard" | "none">("excellent");
 
   // 4. Score Metrics
   const [status, setStatus] = useState<"passed" | "minor_issues" | "urgent_action">("passed");
@@ -59,6 +53,96 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // 7. Google Maps Places & Fallback Lists
+  const placesLib = useMapsLibrary("places");
+  const [nearbyStops, setNearbyStops] = useState<any[]>([]);
+  const [loadingStops, setLoadingStops] = useState(false);
+  const [usingGmaps, setUsingGmaps] = useState(false);
+
+  const computeLocalPredefinedDistances = (lat: number | null, lng: number | null) => {
+    setUsingGmaps(false);
+    if (lat !== null && lng !== null) {
+      const list = PREDEFINED_SHELTERS.map((s) => {
+        const dist = calcDistanceInMeters(lat, lng, s.defaultLocation.lat, s.defaultLocation.lng);
+        return {
+          ...s,
+          distance: dist
+        };
+      });
+      // Sort by distance ascending
+      list.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+      setNearbyStops(list.slice(0, 5));
+    } else {
+      setNearbyStops(PREDEFINED_SHELTERS.slice(0, 5));
+    }
+  };
+
+  useEffect(() => {
+    if (latitude === null || longitude === null) {
+      setNearbyStops(PREDEFINED_SHELTERS.slice(0, 5));
+      setUsingGmaps(false);
+      return;
+    }
+
+    if (placesLib) {
+      setLoadingStops(true);
+      try {
+        const dummy = document.createElement("div");
+        const service = new (window as any).google.maps.places.PlacesService(dummy);
+        
+        service.nearbySearch(
+          {
+            location: { lat: latitude, lng: longitude },
+            radius: 2000, // 2km radius query
+            type: "transit_station"
+          },
+          (results: any[], status: string) => {
+            setLoadingStops(false);
+            if (status === (window as any).google.maps.places.PlacesServiceStatus.OK && results) {
+              const items = results
+                .slice(0, 5)
+                .map((place, idx) => {
+                  const pLat = place.geometry?.location?.lat() || latitude;
+                  const pLng = place.geometry?.location?.lng() || longitude;
+                  const distance = calcDistanceInMeters(latitude, longitude, pLat, pLng);
+                  
+                  return {
+                    id: `BS-GMP-${place.place_id?.substring(0, 6).toUpperCase() || idx}`,
+                    name: place.name || "Transit Stop",
+                    route: "MUNI Transit Line",
+                    defaultLocation: { lat: pLat, lng: pLng },
+                    distance: distance
+                  };
+                });
+              items.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+              setNearbyStops(items);
+              setUsingGmaps(true);
+            } else {
+              console.warn("Places status not OK:", status);
+              computeLocalPredefinedDistances(latitude, longitude);
+            }
+          }
+        );
+      } catch (err) {
+        console.error("Places execution error:", err);
+        setLoadingStops(false);
+        computeLocalPredefinedDistances(latitude, longitude);
+      }
+    } else {
+      computeLocalPredefinedDistances(latitude, longitude);
+    }
+  }, [placesLib, latitude, longitude]);
+
+  const handleSelectNearbyStop = (stop: any) => {
+    setIsCustomShelter(true);
+    setShelterId(stop.id);
+    setShelterName(stop.name);
+    setRoute(stop.route);
+    setLatitude(stop.defaultLocation.lat);
+    setLongitude(stop.defaultLocation.lng);
+    setAccuracy(10);
+  };
+
   // Automatically update fields when predefined shelter selection changes
   useEffect(() => {
     if (!isCustomShelter) {
@@ -72,13 +156,6 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
         setAccuracy(5); // Default accuracy reference
         setGpsError(null);
       }
-    } else {
-      setShelterId("");
-      setShelterName("");
-      setRoute("");
-      setLatitude(null);
-      setLongitude(null);
-      setAccuracy(null);
     }
   }, [selectedShelterId, isCustomShelter]);
 
@@ -108,12 +185,10 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
     );
   };
 
-  // Initial Geolocation fetch on Custom Shelter selection
+  // Initial Geolocation fetch on mount
   useEffect(() => {
-    if (isCustomShelter) {
-      fetchGeolocation();
-    }
-  }, [isCustomShelter]);
+    fetchGeolocation();
+  }, []);
 
   // Convert File to base64 helper
   const processFile = (file: File) => {
@@ -177,16 +252,11 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
         shelterId: shelterId.trim(),
         shelterName: shelterName.trim(),
         route: route.trim(),
-        structureIntact,
-        panelsIntact,
-        lightingFunctional,
-        seatingFunctional,
-        trashCanPresent,
-        schedulePresent,
-        wheelchairSpaceClear,
-        sidewalkRampFunctional,
-        tactileWarningsPresent,
-        brailleSignagePresent,
+        lightingStatus,
+        cctvStatus,
+        pedestrianCrossing,
+        wheelchairAccess,
+        footpathStatus,
         status,
         accessibility,
         cleanliness,
@@ -251,7 +321,22 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
               </select>
               <button
                 type="button"
-                onClick={() => setIsCustomShelter(!isCustomShelter)}
+                onClick={() => {
+                  const val = !isCustomShelter;
+                  setIsCustomShelter(val);
+                  if (val) {
+                    setShelterId("");
+                    setShelterName("");
+                    setRoute("");
+                    setLatitude(null);
+                    setLongitude(null);
+                    setAccuracy(null);
+                    setGpsError(null);
+                  } else {
+                    // Reset to predefined
+                    setSelectedShelterId(PREDEFINED_SHELTERS[0].id);
+                  }
+                }}
                 className={`px-4 py-2.5 rounded-none border-2 border-brand-border text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shrink-0 ${
                   isCustomShelter 
                     ? "bg-brand-orange text-white" 
@@ -274,6 +359,75 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
               onChange={(e) => setRoute(e.target.value)}
               className="w-full bg-brand-bg border-2 border-brand-border text-brand-text rounded-none px-3 py-2.5 focus:outline-none focus:border-brand-orange text-sm font-bold font-mono disabled:opacity-40"
             />
+          </div>
+
+          {/* GPS-targeted nearest 5 bus stops visual section */}
+          <div className="md:col-span-2 p-5 bg-brand-bg border-2 border-brand-border rounded-none raw-shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b-2 border-brand-border pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-2.5 h-2.5 bg-brand-orange rounded-none"></span>
+                <h4 className="text-xs uppercase font-black tracking-widest text-brand-text font-mono">
+                  GPS-Targeted Nearest 5 Bus Stops {usingGmaps ? "(Live Google Maps)" : "(Precomputed Fallbacks)"}
+                </h4>
+              </div>
+              <span className="text-[10px] font-mono font-bold text-brand-orange bg-brand-gray px-1.5 py-0.5 border border-brand-border">
+                {latitude !== null && longitude !== null ? "Position Lock Ready" : "Awaiting GNSS/GPS"}
+              </span>
+            </div>
+
+            {nearbyStops.length === 0 ? (
+              <div className="text-center py-6 border border-dashed border-brand-border/40 bg-[#E5E5E1]/20">
+                <p className="text-xs italic text-brand-text/50 font-mono">
+                  Current coordinates undefined. Use "Re-read GPS" below to lock position and scan.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {nearbyStops.map((stop) => {
+                  const isSelected = shelterId === stop.id;
+                  return (
+                    <div
+                      key={stop.id}
+                      className={`p-4 border-2 flex flex-col justify-between gap-4 transition-all duration-150 rounded-none text-left ${
+                        isSelected
+                          ? "border-brand-orange bg-brand-orange/5 raw-shadow"
+                          : "border-brand-border bg-brand-gray/20 hover:bg-[#E5E5E1]"
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-extrabold font-mono text-[9px] uppercase bg-brand-border text-brand-bg px-1 py-0.5">
+                            {stop.id}
+                          </span>
+                          {stop.distance !== undefined && (
+                            <span className="text-[10px] font-mono font-bold text-brand-orange">
+                              {formatDistance(stop.distance)}
+                            </span>
+                          )}
+                        </div>
+                        <h5 className="text-xs font-black line-clamp-2 text-brand-text leading-tight uppercase font-mono">
+                          {stop.name}
+                        </h5>
+                        <p className="text-[9px] font-mono text-brand-text/50 italic truncate">
+                          {stop.route}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectNearbyStop(stop)}
+                        className={`cursor-pointer w-full text-center py-1.5 text-[9px] font-mono font-black uppercase border-2 transition-all duration-100 ${
+                          isSelected
+                            ? "bg-brand-orange text-white border-brand-orange"
+                            : "bg-brand-bg border-brand-border text-brand-text hover:bg-[#1A1A1A] hover:text-white"
+                        }`}
+                      >
+                        {isSelected ? "Active" : "Auto-Fill"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {isCustomShelter && (
@@ -335,192 +489,102 @@ export default function AuditForm({ onAuditSubmitted }: { onAuditSubmitted: () =
         </div>
       </div>
 
-      {/* Section B: Structural checklists */}
+      {/* Section B: Transit Infrastructure Audit Criteria */}
       <div className="space-y-6">
         <h3 className="text-sm font-black text-brand-text uppercase tracking-widest font-sans flex items-center gap-2 border-b-2 border-brand-border pb-2">
           <CheckSquare className="h-4.5 w-4.5 text-brand-orange shrink-0" />
-          2. Physical Integrity Checklist
+          2. Transit Infrastructure Audit Criteria
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Lighting? */}
+          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3">
             <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Glass & Side Panels</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">Cracks, gaps, structural breaks</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPanelsIntact(!panelsIntact)}
-              className={`cursor-pointer px-3 py-1.5 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                panelsIntact 
-                  ? "bg-brand-text text-brand-bg" 
-                  : "bg-brand-orange text-white"
-              }`}
-            >
-              {panelsIntact ? "Intact" : "Broken"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Foundation Structure</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">Anchored columns, alignment</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStructureIntact(!structureIntact)}
-              className={`cursor-pointer px-3 py-1.5 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                structureIntact 
-                  ? "bg-brand-text text-brand-bg" 
-                  : "bg-brand-orange text-white"
-              }`}
-            >
-              {structureIntact ? "Intact" : "Damaged"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Seating & Benches</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">Level, secure benches</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSeatingFunctional(!seatingFunctional)}
-              className={`cursor-pointer px-3 py-1.5 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                seatingFunctional 
-                  ? "bg-brand-text text-brand-bg" 
-                  : "bg-brand-orange text-white"
-              }`}
-            >
-              {seatingFunctional ? "Intact" : "Broken"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Solar / Photovoltaic Light</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">Twilight active luminaire</p>
+              <p className="text-xs uppercase font-black text-brand-text">A. Lighting Infrastructure</p>
+              <p className="text-[10px] text-brand-text/60 mt-1">Shelter illumination and solar luminaire status</p>
             </div>
             <select
-              value={lightingFunctional}
-              onChange={(e) => setLightingFunctional(e.target.value as any)}
-              className="bg-brand-bg border-2 border-brand-border text-brand-text text-[10px] font-bold uppercase tracking-wider rounded-none px-2 py-1.5 focus:outline-none focus:border-brand-orange"
+              value={lightingStatus}
+              onChange={(e) => setLightingStatus(e.target.value as any)}
+              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-xs font-bold uppercase tracking-wider rounded-none p-2.5 focus:outline-none focus:border-brand-orange cursor-pointer font-mono"
             >
-              <option value="yes">Functional</option>
-              <option value="no">Outage</option>
-              <option value="na">N/A</option>
+              <option value="excellent">Excellent (Solar Active / Bright)</option>
+              <option value="partial">Partial (Dim / Low Visibility)</option>
+              <option value="substandard">Substandard (Outage / Flickering)</option>
+              <option value="none">None (No Lighting Present)</option>
             </select>
           </div>
 
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
+          {/* CCTV? */}
+          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3">
             <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Waste Receptacle</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">No spilling, clean container</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTrashCanPresent(!trashCanPresent)}
-              className={`cursor-pointer px-3 py-1.5 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                trashCanPresent 
-                  ? "bg-brand-text text-brand-bg" 
-                  : "bg-brand-orange text-white"
-              }`}
-            >
-              {trashCanPresent ? "Clear" : "Full / Mess"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Transit Maps Info</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-1">Up to date timetable layout</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSchedulePresent(!schedulePresent)}
-              className={`cursor-pointer px-3 py-1.5 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                schedulePresent 
-                  ? "bg-brand-text text-brand-bg" 
-                  : "bg-brand-orange text-white"
-              }`}
-            >
-              {schedulePresent ? "Current" : "Missing"}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Section C: ADA Accessibility Checks */}
-      <div className="space-y-6">
-        <h3 className="text-sm font-black text-brand-text uppercase tracking-widest font-sans flex items-center gap-2 border-b-2 border-brand-border pb-2">
-          <Accessibility className="h-4.5 w-4.5 text-brand-orange shrink-0" />
-          3. ADA Title II Accessibility Check
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3.5">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">30" x 48" Wheelchair Zone</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-0.5">Floor buffer area level</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setWheelchairSpaceClear(!wheelchairSpaceClear)}
-              className={`cursor-pointer w-full text-center py-2 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                wheelchairSpaceClear ? "bg-brand-text text-brand-bg" : "bg-brand-orange text-white"
-              }`}
-            >
-              {wheelchairSpaceClear ? "Compliant" : "Blocked / Fail"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3.5">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Curb Transition Ramp</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-0.5">Graded ramp to sidewalk</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSidewalkRampFunctional(!sidewalkRampFunctional)}
-              className={`cursor-pointer w-full text-center py-2 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                sidewalkRampFunctional ? "bg-brand-text text-brand-bg" : "bg-brand-orange text-white"
-              }`}
-            >
-              {sidewalkRampFunctional ? "Compliant" : "Hazard / Broken"}
-            </button>
-          </div>
-
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3.5">
-            <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Tactile Border Dome</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-0.5">Felt warnings on curb edge</p>
+              <p className="text-xs uppercase font-black text-brand-text">B. CCTV Security Camera</p>
+              <p className="text-[10px] text-brand-text/60 mt-1">Visual safety monitoring system presence</p>
             </div>
             <select
-              value={tactileWarningsPresent}
-              onChange={(e) => setTactileWarningsPresent(e.target.value as any)}
-              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-[10px] font-bold uppercase tracking-wider rounded-none py-2 text-center focus:outline-none focus:border-brand-orange"
+              value={cctvStatus}
+              onChange={(e) => setCctvStatus(e.target.value as any)}
+              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-xs font-bold uppercase tracking-wider rounded-none p-2.5 focus:outline-none focus:border-brand-orange cursor-pointer font-mono"
             >
-              <option value="yes">Tiles OK</option>
-              <option value="no">Faded / Missing</option>
-              <option value="na">Not Required</option>
+              <option value="none">None (No Camera Installed)</option>
+              <option value="active">Active (Recording / Status Lamp ON)</option>
+              <option value="inactive">Inactive (Powered Down / Faulty)</option>
+              <option value="dummy">Dummy (Visible Decoy Housing)</option>
             </select>
           </div>
 
-          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3.5">
+          {/* Pedestrian Crossing? */}
+          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3">
             <div>
-              <p className="text-xs uppercase font-bold text-brand-text">Braille Tactile Plate</p>
-              <p className="text-[10px] text-brand-text/60 font-medium mt-0.5">Legible high emboss marks</p>
+              <p className="text-xs uppercase font-black text-brand-text">C. Pedestrian Crossing Safety</p>
+              <p className="text-[10px] text-brand-text/60 mt-1">Safe street-crossing provision nearby</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setBrailleSignagePresent(!brailleSignagePresent)}
-              className={`cursor-pointer w-full text-center py-2 border-2 border-brand-border rounded-none text-[10px] font-bold uppercase tracking-wider ${
-                brailleSignagePresent ? "bg-brand-text text-brand-bg" : "bg-brand-orange text-white"
-              }`}
+            <select
+              value={pedestrianCrossing}
+              onChange={(e) => setPedestrianCrossing(e.target.value as any)}
+              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-xs font-bold uppercase tracking-wider rounded-none p-2.5 focus:outline-none focus:border-brand-orange cursor-pointer font-mono"
             >
-              {brailleSignagePresent ? "Present" : "Absent"}
-            </button>
+              <option value="none">None (No Crossing Marked)</option>
+              <option value="grade_separated">Grade-Separated / Signalized</option>
+              <option value="marked">Marked Zebra Crossing Only</option>
+              <option value="hazard">Hazardous (High-Speed / Blind Curve)</option>
+            </select>
+          </div>
+
+          {/* Wheelchair Accessibility? */}
+          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3">
+            <div>
+              <p className="text-xs uppercase font-black text-brand-text">D. Wheelchair Accessibility (ADA)</p>
+              <p className="text-[10px] text-brand-text/60 mt-1">Compliant boarding zone & ramp metrics</p>
+            </div>
+            <select
+              value={wheelchairAccess}
+              onChange={(e) => setWheelchairAccess(e.target.value as any)}
+              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-xs font-bold uppercase tracking-wider rounded-none p-2.5 focus:outline-none focus:border-brand-orange cursor-pointer font-mono"
+            >
+              <option value="fully_compliant">Fully Compliant (Level Pad & Ramp)</option>
+              <option value="partially_compliant">Partially Compliant (Minor Obstacle)</option>
+              <option value="non_compliant">Non-Compliant (Severe Gaps / Steep)</option>
+              <option value="inaccessible">Inaccessible (Blocked Curb / Step)</option>
+            </select>
+          </div>
+
+          {/* Footpath? */}
+          <div className="p-4 bg-brand-bg border-2 border-brand-border rounded-none flex flex-col justify-between gap-3 md:col-span-2">
+            <div>
+              <p className="text-xs uppercase font-black text-brand-text">E. Footpath Connection</p>
+              <p className="text-[10px] text-brand-text/60 mt-1">Standard walking access paths to and from the transit halt</p>
+            </div>
+            <select
+              value={footpathStatus}
+              onChange={(e) => setFootpathStatus(e.target.value as any)}
+              className="w-full bg-brand-bg border-2 border-brand-border text-brand-text text-xs font-bold uppercase tracking-wider rounded-none p-2.5 focus:outline-none focus:border-brand-orange cursor-pointer font-mono"
+            >
+              <option value="excellent">Excellent (Wide / Fully Paved / Safe)</option>
+              <option value="fair">Fair (Narrow / Minor Cracks / Passable)</option>
+              <option value="substandard">Substandard (Damaged / Major Obstacles)</option>
+              <option value="none">None (Dirt Shoulders / Grass / Mud)</option>
+            </select>
           </div>
         </div>
       </div>
