@@ -1,0 +1,53 @@
+{
+  "entities": {
+    "Audit": {
+      "title": "Audit",
+      "description": "Bus shelter audit document tracking maintenance and accessibility data",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the audit" },
+        "shelterId": { "type": "string", "description": "Unique ID of the bus shelter" },
+        "shelterName": { "type": "string", "description": "Human readable name of the bus shelter" },
+        "route": { "type": "string", "description": "The transit line or route connected to the shelter" },
+        "status": { "type": "string", "enum": ["passed", "minor_issues", "urgent_action"], "description": "Maintenance condition status" },
+        "accessibility": { "type": "string", "enum": ["compliant", "partial", "non_compliant"], "description": "ADA accessibility level" },
+        "cleanliness": { "type": "string", "enum": ["excellent", "fair", "poor"], "description": "Socio-cleanliness score" },
+        "photos": { "type": "array", "description": "Array of base64 photo strings representing shelter visual proof" },
+        "location": { "type": "object", "description": "Latitude and longitude object coordinates" },
+        "comments": { "type": "string", "description": "Inspection report comments" },
+        "inspectorId": { "type": "string", "description": "UID of the field inspector" },
+        "inspectorEmail": { "type": "string", "description": "Email address of the inspector" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Audit creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Audit update server timestamp" }
+      },
+      "required": ["id", "shelterId", "shelterName", "route", "status", "accessibility", "cleanliness", "createdAt", "updatedAt"]
+    },
+    "Alert": {
+      "title": "Repairs Alert",
+      "description": "Urgent repair and alert documents triggered by real-time inspector submissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "alert uuid" },
+        "shelterId": { "type": "string", "description": "shelter reference" },
+        "shelterName": { "type": "string", "description": "shelter label" },
+        "issue": { "type": "string", "description": "describe broken component" },
+        "severity": { "type": "string", "description": "always urgent" },
+        "status": { "type": "string", "enum": ["open", "resolved"], "description": "reparation state" },
+        "inspectorId": { "type": "string", "description": "inspector reporter" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "timestamp created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "timestamp updated" }
+      },
+      "required": ["id", "shelterId", "shelterName", "issue", "severity", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "audits/{auditId}": {
+      "schema": "Audit",
+      "description": "Primary repository of all shelter audits"
+    },
+    "alerts/{alertId}": {
+      "schema": "Alert",
+      "description": "Urgent repairs that require real-time push tracking"
+    }
+  }
+}

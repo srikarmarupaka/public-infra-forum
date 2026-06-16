@@ -1,0 +1,10 @@
+{
+  "name": "Bus Shelter Maintenance & Accessibility Audit",
+  "description": "Real-time field inspection, offline sync, maintenance dashboards, and accessibility tracking for transit shelters.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
